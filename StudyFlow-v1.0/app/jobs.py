@@ -1,68 +1,66 @@
-import threading, time
-from pathlib import Path
-from . import db, pdf, service
-
-
-def enqueue(path, uid):
-    with db.connect(path) as conn:
-        cur=conn.execute("INSERT INTO report_jobs(user_id,status) VALUES (?,'pending')",(uid,))
-        return {'id':cur.lastrowid,'status':'pending'}
-
-
+"""Durable SQLite queue, processed by a single local worker thread."""
+from datetime import datetime, timezone
+import logging
+import threading
+from . import db, service, pdf
+MAX_ATTEMPTS=3
+logger=logging.getLogger(__name__)
 def public(row):
-    return {k:row[k] for k in ('id','status','attempts','error','created_at')}
-
-
+    return {k:row[k] for k in ('id','status','attempts','created_at','error')}
+def enqueue(path,uid):
+    with db.connect(path) as conn:
+        cur=conn.execute("INSERT INTO report_jobs(user_id,status,created_at) VALUES (?,'pending',?)",(uid,datetime.now(timezone.utc).isoformat()))
+        return public(conn.execute('SELECT * FROM report_jobs WHERE id=?',(cur.lastrowid,)).fetchone())
 def get(path,uid,jid):
-    with db.connect(path) as conn: row=conn.execute('SELECT * FROM report_jobs WHERE id=? AND user_id=?',(jid,uid)).fetchone()
-    if row is None: raise service.NotFound('Report not found.')
-    return dict(row)
-
-
+    with db.connect(path) as conn:
+        row=conn.execute('SELECT * FROM report_jobs WHERE id=? AND user_id=?',(jid,uid)).fetchone()
+        if not row: raise service.NotFound('Report job not found.')
+        return dict(row)
 def list_jobs(path,uid):
-    with db.connect(path) as conn: rows=conn.execute('SELECT * FROM report_jobs WHERE user_id=? ORDER BY id DESC',(uid,)).fetchall()
-    return [public(dict(r)) for r in rows]
-
-
+    with db.connect(path) as conn:
+        return [public(r) for r in conn.execute('SELECT * FROM report_jobs WHERE user_id=? ORDER BY id DESC',(uid,))]
 def recover(path):
-    with db.connect(path) as conn: conn.execute("UPDATE report_jobs SET status='pending' WHERE status='processing'")
-
-
+    with db.connect(path) as conn:
+        conn.execute("UPDATE report_jobs SET status='failed',error='Interrupted after maximum attempts.' WHERE status='processing' AND attempts>=?",(MAX_ATTEMPTS,))
+        conn.execute("UPDATE report_jobs SET status='pending' WHERE status='processing' AND attempts<?",(MAX_ATTEMPTS,))
 def claim(path):
     with db.connect(path) as conn:
-        row=conn.execute("SELECT id FROM report_jobs WHERE status='pending' AND attempts<3 ORDER BY id LIMIT 1").fetchone()
+        conn.execute('BEGIN IMMEDIATE')
+        row=conn.execute("SELECT * FROM report_jobs WHERE status='pending' ORDER BY id LIMIT 1").fetchone()
         if not row: return None
-        jid=row['id']
-        changed=conn.execute("UPDATE report_jobs SET status='processing',attempts=attempts+1 WHERE id=? AND status='pending'",(jid,)).rowcount
-        return jid if changed else None
-
-
+        conn.execute("UPDATE report_jobs SET status='processing',attempts=attempts+1,error=NULL WHERE id=?",(row['id'],))
+        return {**dict(row),'attempts':row['attempts']+1}
 def process_one(path,directory):
-    jid=claim(path)
-    if jid is None: return False
-    with db.connect(path) as conn: row=conn.execute('SELECT user_id FROM report_jobs WHERE id=?',(jid,)).fetchone()
+    job=claim(path)
+    if job is None: return False
+    jid=job['id']; destination=directory/f'report-{jid}.pdf'; temporary=directory/f'report-{jid}.tmp'
     try:
-        data=service.progress(path,row['user_id'])
         directory.mkdir(parents=True,exist_ok=True)
-        target=directory/f'report-{jid}.pdf'
-        pdf.generate(data,target)
-        with db.connect(path) as conn: conn.execute("UPDATE report_jobs SET status='completed',file_path=?,error=NULL WHERE id=?",(str(target),jid))
-    except Exception as exc:
+        pdf.generate(temporary,service.progress(path,job['user_id']))
+        temporary.replace(destination)
         with db.connect(path) as conn:
-            conn.execute("UPDATE report_jobs SET status=?,error=? WHERE id=?",('failed' if conn.execute('SELECT attempts FROM report_jobs WHERE id=?',(jid,)).fetchone()['attempts']>=3 else 'pending',str(exc)[:500],jid))
+            conn.execute("UPDATE report_jobs SET status='completed',artifact_path=?,error=NULL WHERE id=?",(destination.name,jid))
+    except Exception:
+        logger.warning('Report job %s failed on attempt %s',jid,job['attempts'])
+        try: temporary.unlink(missing_ok=True)
+        except OSError: pass
+        with db.connect(path) as conn:
+            status='failed' if job['attempts']>=MAX_ATTEMPTS else 'pending'
+            conn.execute('UPDATE report_jobs SET status=?,error=? WHERE id=?',(status,'Report generation failed.',jid))
     return True
-
-
 class Worker:
     def __init__(self,path,directory):
-        self.path=Path(path); self.directory=Path(directory); self.event=threading.Event(); self.thread=None
+        self.path=path; self.directory=directory
+        self.stop_event=threading.Event(); self.wake_event=threading.Event()
+        self.thread=threading.Thread(target=self.run,name='studyflow-report-worker',daemon=True)
     def start(self):
-        recover(self.path); self.thread=threading.Thread(target=self._run,daemon=True); self.thread.start()
+        recover(self.path); self.thread.start()
+    def notify(self): self.wake_event.set()
     def stop(self):
-        self.event.set()
-        if self.thread: self.thread.join(timeout=3)
-    def notify(self): self.event.set()
-    def _run(self):
-        while not self.event.is_set():
-            while process_one(self.path,self.directory): pass
-            self.event.wait(0.5); self.event.clear()
+        self.stop_event.set(); self.notify(); self.thread.join()
+    def run(self):
+        while not self.stop_event.is_set():
+            try:
+                if process_one(self.path,self.directory): continue
+            except Exception: logger.warning('Report worker encountered a storage error.')
+            self.wake_event.wait(0.25); self.wake_event.clear()

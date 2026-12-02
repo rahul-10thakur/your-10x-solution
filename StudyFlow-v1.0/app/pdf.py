@@ -1,27 +1,18 @@
+"""Generate a paginated, printable progress report."""
 from datetime import datetime, timezone
-from pathlib import Path
 from xml.sax.saxutils import escape
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, LongTable
-
-
-def generate(data: dict, path: Path):
-    path.parent.mkdir(parents=True,exist_ok=True)
+def generate(destination, data):
     styles=getSampleStyleSheet()
-    styles.add(ParagraphStyle(name='Cell',parent=styles['Normal'],fontSize=8,leading=10))
-    doc=SimpleDocTemplate(str(path),pagesize=A4,rightMargin=42,leftMargin=42,topMargin=46,bottomMargin=42,
-                          title='StudyFlow Preparation Report',author='Rahul Thakur')
-    story=[Paragraph('StudyFlow',styles['Title']),Paragraph('Study preparation report',styles['Heading2']),
-           Paragraph('Generated (UTC): '+datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M'),styles['Normal']),Spacer(1,16)]
-    summary=[['Subjects','Total topics','Completed','Pending','Progress'],
-             [data['total_subjects'],data['total_topics'],data['completed_topics'],data['pending_topics'],f"{data['progress_percent']:g}%"]]
+    styles.add(ParagraphStyle(name='Cell',fontName='Helvetica',fontSize=9,leading=12,wordWrap='CJK'))
+    doc=SimpleDocTemplate(str(destination),pagesize=A4,rightMargin=42,leftMargin=42,topMargin=42,bottomMargin=42,title='StudyFlow Preparation Report',author='Rahul Thakur')
+    story=[Paragraph('StudyFlow',styles['Title']),Paragraph('Study preparation report',styles['Heading2']),Paragraph('Generated (UTC): '+datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M'),styles['Normal']),Spacer(1,16)]
+    summary=[['Subjects','Total topics','Completed','Pending','Progress'],[data['total_subjects'],data['total_topics'],data['completed_topics'],data['pending_topics'],f"{data['progress_percent']:g}%"]]
     def style(table):
-        table.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),colors.HexColor('#19394B')),
-            ('TEXTCOLOR',(0,0),(-1,0),colors.white),('FONTNAME',(0,0),(-1,0),'Helvetica-Bold'),
-            ('VALIGN',(0,0),(-1,-1),'TOP'),('ROWBACKGROUNDS',(0,1),(-1,-1),[colors.HexColor('#F1F5F9'),colors.white]),
-            ('BOTTOMPADDING',(0,0),(-1,-1),8),('TOPPADDING',(0,0),(-1,-1),8),('FONTSIZE',(0,0),(-1,-1),9)]))
+        table.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),colors.HexColor('#19394B')),('TEXTCOLOR',(0,0),(-1,0),colors.white),('FONTNAME',(0,0),(-1,0),'Helvetica-Bold'),('VALIGN',(0,0),(-1,-1),'TOP'),('ROWBACKGROUNDS',(0,1),(-1,-1),[colors.HexColor('#F1F5F9'),colors.white]),('BOTTOMPADDING',(0,0),(-1,-1),8),('TOPPADDING',(0,0),(-1,-1),8),('FONTSIZE',(0,0),(-1,-1),9)]))
         return table
     story += [style(Table(summary,colWidths=[102]*5)),Spacer(1,20),Paragraph('Subject-wise preparation',styles['Heading2'])]
     rows=[['Subject','Exam date','Total','Done','Pending','Progress']]

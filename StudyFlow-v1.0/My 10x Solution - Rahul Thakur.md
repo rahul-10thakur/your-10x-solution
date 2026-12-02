@@ -29,4 +29,4 @@ Install Python 3.11. On Windows, extract the project and run `setup.bat`, then `
 
 ### Verification
 
-The review environment run completed with **9 passed** tests in Python 3.13.5. Before final submission, repeat setup, tests and the five-minute demo on your own Windows machine with Python 3.11, and update the evidence file with the actual result.
+The submitted StudyFlow source tree was tested with Python 3.13.5: **9 passed**. A GitHub Actions workflow is included to run the same test suite on Python 3.11 for pushes and pull requests. Check the repository Actions tab for its result.

@@ -36,7 +36,7 @@ py -3.11 -m venv .venv
 
 ## Test
 
-Run `test.bat` or `python -m pytest -q`. The review run completed with 9 passing tests in Python 3.13.5; repeat on your own Windows/Python 3.11 machine before final submission.
+Run `test.bat` or `python -m pytest -q`. Run `python -m pytest -q`. GitHub Actions also runs the suite on Python 3.11 for every push and pull request.
 
 ## Configuration and safety
 

@@ -36,7 +36,7 @@ py -3.11 -m venv .venv
 
 ## Test
 
-Run `test.bat` or `python -m pytest -q`. Run `python -m pytest -q`. GitHub Actions also runs the suite on Python 3.11 for every push and pull request.
+Run `test.bat` or `python -m pytest -q` from the repository root. GitHub Actions also runs the suite on Python 3.11 for every push and pull request.
 
 ## Configuration and safety
 

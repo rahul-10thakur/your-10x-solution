@@ -25,8 +25,8 @@ All five concepts are from the original concept table; no swaps are used. The co
 
 ### Steps to run
 
-Install Python 3.11. On Windows, extract the project and run `setup.bat`, then `run.bat`. Open `http://127.0.0.1:8000/docs`. Sign in with the public demo account (`demo@example.test`, password `StudyFlowDemo123!`), paste the returned token into Swagger's Authorize dialog, and explore subjects and progress. Request a PDF through `POST /reports`, check its status, then download the completed report. Full instructions and automated test commands are in the README.
+Install Python 3.11. On Windows, clone or download the repository and run `setup.bat`, then `run.bat`. Open `http://127.0.0.1:8000/docs`. Sign in with the public demo account (`demo@example.test`, password `StudyFlowDemo123!`), paste the returned token into Swagger's Authorize dialog, and explore subjects and progress. Request a PDF through `POST /reports`, check its status, then download the completed report. Full instructions and automated test commands are in the README.
 
 ### Verification
 
-The submitted StudyFlow source tree was tested with Python 3.13.5: **9 passed**. A GitHub Actions workflow is included to run the same test suite on Python 3.11 for pushes and pull requests. Check the repository Actions tab for its result.
+Before the repository layout cleanup, the StudyFlow source tree was tested with Python 3.13.5: **9 passed**. A GitHub Actions workflow is included to run the same test suite on Python 3.11 for pushes and pull requests. Check the repository Actions tab for its result.
